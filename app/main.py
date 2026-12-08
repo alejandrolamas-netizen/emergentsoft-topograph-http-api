@@ -19,7 +19,6 @@ app = FastAPI(
         "Read-only HTTP topology adapter with deterministic simulated inventory. "
         "Compatibility with a live Topograph release must be verified separately."
     ),
-    openapi_version="3.1.0",
 )
 
 
