@@ -88,18 +88,18 @@ def test_openapi_exposes_api_key_header(client):
     assert "/v1/topology/instances" in schema["paths"]
 
 
-def test_rejects_duplicate_instance_ids(client, auth_headers, monkeypatch):
-    from app.main import get_inventory
+def test_rejects_duplicate_instance_ids(client, auth_headers):
+    from app.main import app, get_inventory
     from app.models import TopologyItem
 
-    monkeypatch.setattr(
-        "app.main.get_inventory",
-        lambda: [
-            TopologyItem(instance_id="duplicate", network_path=["leaf-a"]),
-            TopologyItem(instance_id="duplicate", accelerator_domain="fabric-a"),
-        ],
-    )
-    response = client.get("/v1/topology/instances", headers=auth_headers)
+    app.dependency_overrides[get_inventory] = lambda: [
+        TopologyItem(instance_id="duplicate", network_path=["leaf-a"]),
+        TopologyItem(instance_id="duplicate", accelerator_domain="fabric-a"),
+    ]
+    try:
+        response = client.get("/v1/topology/instances", headers=auth_headers)
+    finally:
+        app.dependency_overrides.clear()
     assert response.status_code == 500
     assert "duplicate" in response.json()["detail"]
 
