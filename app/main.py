@@ -1,6 +1,5 @@
 import hmac
 import os
-from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.security import APIKeyHeader
@@ -17,14 +16,14 @@ app = FastAPI(
     title="EmergentSoft Topograph HTTP API",
     version="0.1.0",
     description=(
-        "Read-only HTTP topology adapter with a deterministic simulated inventory. "
+        "Read-only HTTP topology adapter with deterministic simulated inventory. "
         "Compatibility with a live Topograph release must be verified separately."
     ),
     openapi_version="3.1.0",
 )
 
 
-def authenticate(api_key: Annotated[str | None, Depends(api_key_header)]) -> None:
+def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
     if api_key is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -49,12 +48,12 @@ def get_inventory() -> list[TopologyItem]:
     summary="List topology instances",
 )
 def list_topology_instances(
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    cursor: Annotated[str | None, Query()] = None,
-    inventory: Annotated[list[TopologyItem], Depends(get_inventory)] = None,
-    x_topology_provenance: Annotated[
-        str | None, Header(alias="X-Topology-Provenance")
-    ] = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    cursor: str | None = Query(default=None),
+    inventory: list[TopologyItem] = Depends(get_inventory),
+    x_topology_provenance: str | None = Header(
+        default=None, alias="X-Topology-Provenance"
+    ),
 ) -> TopologyPage:
     # Caller-supplied provenance is metadata only, never proof of observation.
     del x_topology_provenance
@@ -66,15 +65,14 @@ def list_topology_instances(
         except InvalidCursor as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    records = inventory if inventory is not None else []
-    if offset > len(records):
+    if offset > len(inventory):
         raise HTTPException(status_code=400, detail="Cursor offset is out of range")
 
-    page_items = records[offset : offset + limit]
+    page_items = inventory[offset : offset + limit]
     next_offset = offset + len(page_items)
     next_cursor = (
         encode_cursor(next_offset, CURSOR_SECRET)
-        if next_offset < len(records)
+        if next_offset < len(inventory)
         else None
     )
     return TopologyPage(items=page_items, next_cursor=next_cursor)
