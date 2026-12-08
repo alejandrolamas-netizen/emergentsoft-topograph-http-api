@@ -1,41 +1,22 @@
+import json
+import os
+from pathlib import Path
+
 from app.models import TopologyItem
 
 
-def load_mokka_inventory() -> list[TopologyItem]:
-    """Return deterministic simulated inventory for local demonstrations.
+DEFAULT_FIXTURE = Path(__file__).resolve().parent.parent / "examples" / "mokka-topology.json"
 
-    Replace this adapter with observed Mokka inventory before claiming live
-    infrastructure integration. The records below are synthetic.
+
+def load_mokka_inventory() -> list[TopologyItem]:
+    """Load synthetic Mokka-oriented records for repeatable local demonstrations.
+
+    This fixture is simulated data, not live Mokka telemetry or an observed
+    NVIDIA fabric. Set TOPOLOGY_FIXTURE to use a different JSON fixture.
     """
-    return [
-        TopologyItem(
-            instance_id="gpu-node-001",
-            region="us-east-1",
-            network_path=["leaf-01", "spine-01", "core-01"],
-            accelerator_domain="h100-fabric-a",
-        ),
-        TopologyItem(
-            instance_id="gpu-node-002",
-            region="us-east-1",
-            network_path=["leaf-01", "spine-01", "core-01"],
-            accelerator_domain="h100-fabric-a",
-        ),
-        TopologyItem(
-            instance_id="gpu-node-003",
-            region="us-west-2",
-            network_path=["leaf-02", "spine-02", "core-02"],
-            accelerator_domain="h200-fabric-b",
-        ),
-        TopologyItem(
-            instance_id="gpu-node-004",
-            region="us-west-2",
-            network_path=["leaf-03", "spine-02", "core-02"],
-            accelerator_domain="h200-fabric-b",
-        ),
-        TopologyItem(
-            instance_id="gpu-node-005",
-            region="eu-west-1",
-            network_path=["leaf-04", "spine-03", "core-03"],
-            accelerator_domain="a100-fabric-c",
-        ),
-    ]
+    fixture_path = Path(os.getenv("TOPOLOGY_FIXTURE", str(DEFAULT_FIXTURE)))
+    with fixture_path.open("r", encoding="utf-8") as fixture:
+        records = json.load(fixture)
+    if not isinstance(records, list):
+        raise ValueError("topology fixture must contain a JSON array")
+    return [TopologyItem.model_validate(record) for record in records]
