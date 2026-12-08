@@ -8,13 +8,13 @@ from app.models import TopologyItem, TopologyPage
 from app.mokka import load_mokka_inventory
 from app.pagination import InvalidCursor, decode_cursor, encode_cursor
 
-API_TOKEN = os.getenv("TOPOLOGY_API_TOKEN", "local-demo-token")
-CURSOR_SECRET = os.getenv("TOPOLOGY_CURSOR_SECRET", "local-demo-cursor-secret")
+API_TOKEN = os.getenv("TOPOLOGY_API_TOKEN")
+CURSOR_SECRET = os.getenv("TOPOLOGY_CURSOR_SECRET")
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 app = FastAPI(
     title="EmergentSoft Topograph HTTP API",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Read-only HTTP topology adapter with deterministic simulated inventory. "
         "Compatibility with a live Topograph release must be verified separately."
@@ -24,6 +24,11 @@ app = FastAPI(
 
 
 def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
+    if not API_TOKEN:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API authentication is not configured",
+        )
     if api_key is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -57,6 +62,19 @@ def list_topology_instances(
 ) -> TopologyPage:
     # Caller-supplied provenance is metadata only, never proof of observation.
     del x_topology_provenance
+
+    if not CURSOR_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cursor signing is not configured",
+        )
+
+    instance_ids = [item.instance_id for item in inventory]
+    if len(instance_ids) != len(set(instance_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Inventory contains duplicate instance_id values",
+        )
 
     offset = 0
     if cursor:
