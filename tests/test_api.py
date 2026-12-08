@@ -21,11 +21,15 @@ def test_returns_normalized_topology(client, auth_headers):
     response = client.get("/v1/topology/instances", headers=auth_headers)
     assert response.status_code == 200
     body = response.json()
-    assert len(body["items"]) == 5
+    assert len(body["items"]) == 3
     first = body["items"][0]
-    assert first["instance_id"] == "gpu-node-001"
-    assert first["network_path"] == ["leaf-01", "spine-01", "core-01"]
-    assert first["accelerator_domain"] == "h100-fabric-a"
+    assert first["instance_id"] == "mokka-gpu-001"
+    assert first["network_path"] == [
+        "mokka-leaf-01",
+        "mokka-spine-01",
+        "mokka-core-01",
+    ]
+    assert first["accelerator_domain"] == "mokka-nvlink-domain-a"
 
 
 def test_cursor_pagination_is_complete_and_ordered(client, auth_headers):
@@ -47,13 +51,7 @@ def test_cursor_pagination_is_complete_and_ordered(client, auth_headers):
         if cursor is None:
             break
 
-    assert seen == [
-        "gpu-node-001",
-        "gpu-node-002",
-        "gpu-node-003",
-        "gpu-node-004",
-        "gpu-node-005",
-    ]
+    assert seen == ["mokka-gpu-001", "mokka-gpu-002", "mokka-gpu-003"]
 
 
 def test_rejects_tampered_cursor(client, auth_headers):
@@ -88,3 +86,37 @@ def test_openapi_exposes_api_key_header(client):
     schema = client.get("/openapi.json").json()
     assert schema["openapi"] == "3.1.0"
     assert "/v1/topology/instances" in schema["paths"]
+
+
+def test_rejects_duplicate_instance_ids(client, auth_headers, monkeypatch):
+    from app.main import get_inventory
+    from app.models import TopologyItem
+
+    monkeypatch.setattr(
+        "app.main.get_inventory",
+        lambda: [
+            TopologyItem(instance_id="duplicate", network_path=["leaf-a"]),
+            TopologyItem(instance_id="duplicate", accelerator_domain="fabric-a"),
+        ],
+    )
+    response = client.get("/v1/topology/instances", headers=auth_headers)
+    assert response.status_code == 500
+    assert "duplicate" in response.json()["detail"]
+
+
+def test_topology_item_requires_network_or_accelerator_domain():
+    import pytest
+    from pydantic import ValidationError
+    from app.models import TopologyItem
+
+    with pytest.raises(ValidationError):
+        TopologyItem(instance_id="gpu-without-topology")
+
+
+def test_topology_item_rejects_blank_switch_ids():
+    import pytest
+    from pydantic import ValidationError
+    from app.models import TopologyItem
+
+    with pytest.raises(ValidationError):
+        TopologyItem(instance_id="gpu-01", network_path=["leaf-01", "  "])
