@@ -23,4 +23,4 @@ jobs:
         env:
           TOPOLOGY_API_TOKEN: ci-test-api-token
           TOPOLOGY_CURSOR_SECRET: ci-test-cursor-secret
-        run: pytest -q
+        run: python -m pytest -q
