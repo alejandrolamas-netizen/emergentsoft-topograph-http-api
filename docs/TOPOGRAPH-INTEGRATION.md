@@ -2,55 +2,80 @@
 
 ## Objective
 
-Expose a provider-neutral HTTP topology endpoint for evaluation with the generic HTTP-based topology provider announced by the Topograph maintainers.
+Expose a provider-neutral HTTP topology endpoint for evaluation with the generic HTTP-based topology provider merged into Topograph.
 
-## Endpoint
+## Endpoint and response
 
 `GET /v1/topology/instances`
 
-Headers:
-- `X-API-Key: <credential>`
-- Optional `X-Topology-Provenance: simulated` (caller-supplied metadata only)
+The path is configurable in the Topograph provider. The response follows the generic HTTP provider shape:
 
-Query parameters:
-- `limit`: integer from 1 to 500; defaults to 100
-- `cursor`: opaque signed cursor returned by the previous page
+```json
+{
+  "items": [
+    {
+      "instance_id": "mokka-gpu-001",
+      "region": "mokka-simulated-lab",
+      "network_path": ["mokka-leaf-01", "mokka-spine-01", "mokka-core-01"],
+      "accelerator_domain": "mokka-nvlink-domain-a"
+    }
+  ],
+  "next_cursor": null
+}
+```
 
-Response:
-- `items`: array of topology records
-- `next_cursor`: opaque string or `null`
+Each item has a stable, non-empty `instance_id`. At least one of `network_path` or `accelerator_domain` must be present. Switch identifiers are ordered from the nearest/leaf switch toward spine and core.
 
-Topology fields:
-- `instance_id`: stable instance identifier
-- `region`: optional region
-- `network_path`: ordered switch path, leaf to spine to core
-- `accelerator_domain`: optional accelerator/fabric grouping
+## Authentication and pagination
+
+- Authentication: API key in `X-API-Key` header (configure the generic provider's API-key header accordingly).
+- Query parameter `limit`: integer from 1 to 500; defaults to 100.
+- Query parameter `cursor`: opaque HMAC-signed cursor returned by the previous page.
+- `next_cursor: null` indicates the inventory is exhausted.
+- Set independent high-entropy values for `TOPOLOGY_API_TOKEN` and `TOPOLOGY_CURSOR_SECRET`.
+
+## Run locally
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+export TOPOLOGY_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export TOPOLOGY_CURSOR_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+uvicorn app.main:app --reload
+```
+
+The included `examples/mokka-topology.json` is synthetic demonstration data. It is not a live Mokka inventory, not observed GPU-fabric telemetry, and not evidence of an NVIDIA production integration.
 
 ## Generic provider mapping
 
 Intended mapping (not a validated release-specific YAML configuration):
+
 - URL: `https://<trusted-host>/v1/topology/instances`
 - Authentication: API key
 - Header name: `X-API-Key`
 - Credential value: `TOPOLOGY_API_TOKEN`
 
-Copy the exact configuration property names from the generic provider documentation for the Topograph release being tested.
+Use the exact property names and authentication configuration documented for the Topograph release under test. The endpoint must be exposed over HTTPS with a trusted certificate and must not rely on redirects.
 
 ## Kubernetes mapping
 
-This scaffold does not query Kubernetes. A production adapter must define and test how `instance_id` maps to Kubernetes Node names/UIDs and which labels or annotations the target Topograph release consumes.
+This service does not query Kubernetes. A production adapter must define and test how `instance_id` maps to Kubernetes Node names/UIDs and which labels or annotations the target Topograph release consumes. Follow the provider documentation for Node Data Broker settings.
 
 ## Validation plan
 
-1. Run the API with non-default secrets.
-2. Verify missing and invalid API keys are rejected.
-3. Fetch every page and verify no missing or duplicate instance IDs.
-4. Verify switch path ordering (leaf → spine → core).
-5. Configure the generic HTTP provider using release-specific documentation.
-6. Verify Topograph ingests the expected instances and path.
-7. Replace simulated Mokka inventory with observed infrastructure data.
-8. Add Kubernetes identity/labels and repeat end-to-end tests.
+1. Run `python -m pytest -q` and `python -m compileall app tests`.
+2. Start the API with non-default secrets.
+3. Verify missing and invalid API keys are rejected.
+4. Fetch every page and verify no missing or duplicate instance IDs.
+5. Verify switch path ordering (leaf → spine → core).
+6. Deploy behind HTTPS without redirects.
+7. Configure Topograph's generic HTTP provider using release-specific documentation.
+8. Run a discovery and verify Topograph ingests the expected instances and paths.
+9. Replace the fixture adapter with an authorized, observed Mokka inventory source.
+10. Add and test Kubernetes identity/labels.
 
 ## Evidence boundary
 
-Local tests validate this service only. They do not prove live Mokka telemetry, Kubernetes mapping, HTTPS deployment, or successful ingestion by NVIDIA Topograph.
+Local unit tests validate this HTTP service only. They do not prove live Mokka telemetry, Kubernetes mapping, HTTPS deployment, or successful ingestion by NVIDIA Topograph. Report the fixture as **simulated** until an observed source is connected and independently validated.
