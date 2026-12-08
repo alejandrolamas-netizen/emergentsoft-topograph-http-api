@@ -1,41 +1,47 @@
 # EmergentSoft Topograph HTTP API
 
-**Version:** 0.1.0  
-**Status:** Demonstration implementation; live NVIDIA Topograph compatibility is not yet verified.
+**Version:** 0.2.0  
+**Status:** Server-side demonstration implementation; live NVIDIA Topograph ingestion has not yet been verified.
 
-A read-only FastAPI service exposing normalized infrastructure topology over HTTP. The included Mokka adapter provides deterministic simulated records for repeatable local demonstrations.
+A read-only FastAPI service implementing the response shape for Topograph's generic HTTP topology provider. The Mokka-oriented fixture is synthetic and repeatable; it is not live infrastructure telemetry.
 
-## Features
+## Implemented
 
-- `GET /v1/topology/instances`
-- API-key authentication via `X-API-Key`
-- JSON response with `items` and `next_cursor`
-- HMAC-authenticated cursor pagination
-- Ordered network path (`leaf → spine → core`)
-- Region and accelerator-domain metadata
-- Replaceable Mokka inventory adapter
+- `GET /v1/topology/instances` with `items` and `next_cursor`
+- Topograph topology fields: `instance_id`, `region`, `network_path`, `accelerator_domain`
+- Validation of non-empty IDs, unique inventory IDs, non-empty switch IDs, and topology signal presence
+- HMAC-authenticated opaque cursor pagination
+- API-key authentication via configurable `X-API-Key` header
+- Fixture-driven Mokka simulation
 - OpenAPI 3.1 at `/openapi.json`
-- Dockerfile and automated tests
+- Dockerfile and GitHub Actions test workflow
 
 ## Quick start
+
+Requirements: Python 3.12+.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-export TOPOLOGY_API_TOKEN='local-demo-token'
-export TOPOLOGY_CURSOR_SECRET='local-demo-cursor-secret'
+export TOPOLOGY_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export TOPOLOGY_CURSOR_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uvicorn app.main:app --reload
 ```
 
 Query the API:
 
 ```bash
-curl -sS -H 'X-API-Key: local-demo-token' \
-  'http://127.0.0.1:8000/v1/topology/instances?limit=2'
+curl -sS -H "X-API-Key: $TOPOLOGY_API_TOKEN" \
+  "http://127.0.0.1:8000/v1/topology/instances" | python -m json.tool
 ```
 
-Use the returned `next_cursor` as the `cursor` query parameter to retrieve subsequent pages.
+For pagination, request a smaller page and pass the returned cursor:
+
+```bash
+curl -sS -H "X-API-Key: $TOPOLOGY_API_TOKEN" \
+  "http://127.0.0.1:8000/v1/topology/instances?limit=1"
+```
 
 ## Response shape
 
@@ -43,36 +49,37 @@ Use the returned `next_cursor` as the `cursor` query parameter to retrieve subse
 {
   "items": [
     {
-      "instance_id": "gpu-node-001",
-      "region": "us-east-1",
-      "network_path": ["leaf-01", "spine-01", "core-01"],
-      "accelerator_domain": "h100-fabric-a"
+      "instance_id": "mokka-gpu-001",
+      "region": "mokka-simulated-lab",
+      "network_path": ["mokka-leaf-01", "mokka-spine-01", "mokka-core-01"],
+      "accelerator_domain": "mokka-nvlink-domain-a"
     }
   ],
-  "next_cursor": "<opaque-cursor-or-null>"
+  "next_cursor": null
 }
 ```
 
 ## Tests
 
 ```bash
-pytest -q
+python -m pytest -q
+python -m compileall app tests
 ```
 
 ## Topograph integration boundary
 
-The service is designed for evaluation with the generic HTTP topology provider described by the Topograph maintainers. The exact provider configuration, response-field mapping, pagination behavior, and Kubernetes metadata mapping must be checked against the published documentation and the specific Topograph release under test.
+Configure the generic HTTP provider to call the deployed HTTPS endpoint, with API-key authentication mapped to the `X-API-Key` header. The exact provider configuration keys must match the Topograph release being tested.
 
-This scaffold does **not** claim successful live integration with NVIDIA Topograph. The included Mokka data is simulated. Kubernetes node identity/labels, live infrastructure observation, TLS deployment, and end-to-end ingestion remain validation tasks.
+The fixture is **simulated**. A live Mokka adapter, trusted HTTPS deployment, Kubernetes Node identity mapping, and successful end-to-end Topograph discovery remain separate validation milestones. This repository does not claim NVIDIA certification or production integration.
 
-## Security notes
+See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration and validation plan.
 
-- The endpoint is read-only.
-- API-key comparison uses constant-time comparison.
+## Security
+
+- No built-in default API credentials: both `TOPOLOGY_API_TOKEN` and `TOPOLOGY_CURSOR_SECRET` must be configured.
 - Cursor signatures provide integrity, not encryption.
-- Set independent high-entropy secrets outside local demos.
-- Deploy behind TLS and add rate limiting/observability before shared or production use.
-- Never commit production credentials.
+- Keep credentials outside source control.
+- Deploy behind TLS with a trusted certificate, access controls, rate limiting, and observability before shared use.
 
 ## License
 
