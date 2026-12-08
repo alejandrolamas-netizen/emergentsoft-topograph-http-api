@@ -1,0 +1,20 @@
+[
+  {
+    "instance_id": "mokka-gpu-001",
+    "region": "mokka-simulated-lab",
+    "network_path": ["mokka-leaf-01", "mokka-spine-01", "mokka-core-01"],
+    "accelerator_domain": "mokka-nvlink-domain-a"
+  },
+  {
+    "instance_id": "mokka-gpu-002",
+    "region": "mokka-simulated-lab",
+    "network_path": ["mokka-leaf-02", "mokka-spine-01", "mokka-core-01"],
+    "accelerator_domain": "mokka-nvlink-domain-a"
+  },
+  {
+    "instance_id": "mokka-gpu-003",
+    "region": "mokka-simulated-lab",
+    "network_path": ["mokka-leaf-03", "mokka-spine-02", "mokka-core-01"],
+    "accelerator_domain": "mokka-nvlink-domain-b"
+  }
+]
