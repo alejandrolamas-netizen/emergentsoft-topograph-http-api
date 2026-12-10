@@ -1,0 +1,30 @@
+# Topograph server configuration for testing the EmergentSoft HTTP provider.
+# Replace the endpoint with the deployed API URL using a trusted HTTPS certificate.
+http:
+  port: 49021
+  ssl: false
+
+requestAggregationDelay: 1s
+
+# Deliberately small to exercise cursor pagination across the 3-item fixture.
+pageSize: 2
+
+provider:
+  name: http
+  params:
+    request:
+      url: https://<YOUR_TRUSTED_HOST>/v1/topology/instances
+    auth:
+      type: apiKey
+      headerName: X-API-Key
+    pagination:
+      mode: cursor
+      sizeParam: limit
+      cursorParam: cursor
+
+engine:
+  name: graph
+  params: {}
+
+# Keep the actual credential file outside the repository.
+credentialsPath: /etc/topograph/credentials.yaml
