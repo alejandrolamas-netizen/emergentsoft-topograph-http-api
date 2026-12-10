@@ -1,22 +1,16 @@
-import json
-import os
-from pathlib import Path
+"""Mokka-oriented fixture provider.
 
+The current implementation reads synthetic JSON only. It is deliberately not
+presented as a live Mokka API client or observed telemetry integration.
+"""
+from app.inventory import JsonFixtureInventoryProvider
 from app.models import TopologyItem
 
 
-DEFAULT_FIXTURE = Path(__file__).resolve().parent.parent / "examples" / "mokka-topology.json"
+class MokkaFixtureInventoryProvider(JsonFixtureInventoryProvider):
+    """Repeatable synthetic inventory used while no authorized Mokka source exists."""
 
 
 def load_mokka_inventory() -> list[TopologyItem]:
-    """Load synthetic Mokka-oriented records for repeatable local demonstrations.
-
-    This fixture is simulated data, not live Mokka telemetry or an observed
-    NVIDIA fabric. Set TOPOLOGY_FIXTURE to use a different JSON fixture.
-    """
-    fixture_path = Path(os.getenv("TOPOLOGY_FIXTURE", str(DEFAULT_FIXTURE)))
-    with fixture_path.open("r", encoding="utf-8") as fixture:
-        records = json.load(fixture)
-    if not isinstance(records, list):
-        raise ValueError("topology fixture must contain a JSON array")
-    return [TopologyItem.model_validate(record) for record in records]
+    """Backward-compatible helper for tests and local fixture consumers."""
+    return MokkaFixtureInventoryProvider().list_instances()

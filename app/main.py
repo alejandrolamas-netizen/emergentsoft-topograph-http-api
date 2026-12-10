@@ -1,12 +1,18 @@
 import hmac
 import os
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.security import APIKeyHeader
 
+from app.inventory import InventoryProvider
+from app.mokka import MokkaFixtureInventoryProvider
 from app.models import TopologyItem, TopologyPage
-from app.mokka import load_mokka_inventory
-from app.pagination import InvalidCursor, decode_cursor, encode_cursor
+from app.pagination import (
+    InvalidCursor,
+    decode_cursor,
+    encode_cursor,
+    inventory_fingerprint,
+)
 
 API_TOKEN = os.getenv("TOPOLOGY_API_TOKEN")
 CURSOR_SECRET = os.getenv("TOPOLOGY_CURSOR_SECRET")
@@ -14,12 +20,16 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 app = FastAPI(
     title="EmergentSoft Topograph HTTP API",
-    version="0.2.0",
+    version="0.3.0",
     description=(
         "Read-only HTTP topology adapter with deterministic simulated inventory. "
         "Compatibility with a live Topograph release must be verified separately."
     ),
 )
+
+# Replace this provider only after an authorized source and its identity semantics
+# have been documented and tested. The current provider reads a synthetic fixture.
+inventory_provider: InventoryProvider = MokkaFixtureInventoryProvider()
 
 
 def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
@@ -41,8 +51,8 @@ def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
 
 
 def get_inventory() -> list[TopologyItem]:
-    """Dependency seam for replacing simulated inventory with a live adapter."""
-    return load_mokka_inventory()
+    """Dependency seam for swapping inventory providers without changing the API."""
+    return inventory_provider.list_instances()
 
 
 @app.get(
@@ -55,13 +65,7 @@ def list_topology_instances(
     limit: int = Query(default=100, ge=1, le=500),
     cursor: str | None = Query(default=None),
     inventory: list[TopologyItem] = Depends(get_inventory),
-    x_topology_provenance: str | None = Header(
-        default=None, alias="X-Topology-Provenance"
-    ),
 ) -> TopologyPage:
-    # Caller-supplied provenance is metadata only, never proof of observation.
-    del x_topology_provenance
-
     if not CURSOR_SECRET:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -75,10 +79,14 @@ def list_topology_instances(
             detail="Inventory contains duplicate instance_id values",
         )
 
+    snapshot = inventory_fingerprint(
+        [item.model_dump(mode="json") for item in inventory]
+    )
+
     offset = 0
     if cursor:
         try:
-            offset = decode_cursor(cursor, CURSOR_SECRET)
+            offset = decode_cursor(cursor, CURSOR_SECRET, snapshot)
         except InvalidCursor as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -88,7 +96,7 @@ def list_topology_instances(
     page_items = inventory[offset : offset + limit]
     next_offset = offset + len(page_items)
     next_cursor = (
-        encode_cursor(next_offset, CURSOR_SECRET)
+        encode_cursor(next_offset, CURSOR_SECRET, snapshot)
         if next_offset < len(inventory)
         else None
     )

@@ -55,9 +55,14 @@ def test_cursor_pagination_is_complete_and_ordered(client, auth_headers):
 
 
 def test_rejects_tampered_cursor(client, auth_headers):
-    from app.pagination import encode_cursor
+    from app.mokka import load_mokka_inventory
+    from app.pagination import encode_cursor, inventory_fingerprint
 
-    valid = encode_cursor(1, "test-cursor-secret")
+    inventory = load_mokka_inventory()
+    snapshot = inventory_fingerprint(
+        [item.model_dump(mode="json") for item in inventory]
+    )
+    valid = encode_cursor(1, "test-cursor-secret", snapshot)
     tampered = valid[:-2] + ("AA" if valid[-2:] != "AA" else "BB")
     response = client.get(
         "/v1/topology/instances",
@@ -65,12 +70,35 @@ def test_rejects_tampered_cursor(client, auth_headers):
         params={"cursor": tampered},
     )
     assert response.status_code == 400
+    assert response.json()["detail"] == "Cursor signature is invalid"
 
 
-def test_accepts_provenance_as_untrusted_metadata(client, auth_headers):
-    headers = {**auth_headers, "X-Topology-Provenance": "simulated"}
-    response = client.get("/v1/topology/instances", headers=headers)
-    assert response.status_code == 200
+def test_rejects_cursor_when_inventory_changes(client, auth_headers):
+    from app.main import app, get_inventory
+    from app.mokka import load_mokka_inventory
+
+    inventory = load_mokka_inventory()
+    first_page = client.get(
+        "/v1/topology/instances",
+        headers=auth_headers,
+        params={"limit": 1},
+    )
+    assert first_page.status_code == 200
+    cursor = first_page.json()["next_cursor"]
+    assert cursor
+
+    app.dependency_overrides[get_inventory] = lambda: list(reversed(inventory))
+    try:
+        response = client.get(
+            "/v1/topology/instances",
+            headers=auth_headers,
+            params={"limit": 1, "cursor": cursor},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 400
+    assert "Inventory changed" in response.json()["detail"]
 
 
 def test_limit_bounds(client, auth_headers):
@@ -120,3 +148,14 @@ def test_topology_item_rejects_blank_switch_ids():
 
     with pytest.raises(ValidationError):
         TopologyItem(instance_id="gpu-01", network_path=["leaf-01", "  "])
+
+
+def test_openapi_does_not_expose_unrequested_provenance_header(client):
+    schema = client.get("/openapi.json").json()
+    parameters = schema["paths"]["/v1/topology/instances"]["get"].get(
+        "parameters", []
+    )
+    assert all(
+        parameter["name"] != "X-Topology-Provenance"
+        for parameter in parameters
+    )
