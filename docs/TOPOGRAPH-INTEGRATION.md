@@ -26,6 +26,12 @@ The path is configurable in the Topograph provider. The response follows the gen
 
 Each item has a stable, non-empty `instance_id`. At least one of `network_path` or `accelerator_domain` must be present. Switch identifiers are ordered from the nearest/leaf switch toward spine and core.
 
+## Inventory provider boundary
+
+The API depends on the read-only `InventoryProvider.list_instances()` contract. The current `MokkaFixtureInventoryProvider` reads synthetic JSON from `examples/mokka-topology.json`; it is not a live Mokka connector.
+
+A future source adapter must return a complete, normalized `list[TopologyItem]` snapshot or fail explicitly. It must not silently convert upstream errors or incomplete pagination into an empty/partial inventory. No Mokka endpoint, auth mechanism, or payload schema is assumed. See [MOKKA-ADAPTER-CONTRACT.md](MOKKA-ADAPTER-CONTRACT.md).
+
 ## Authentication and pagination
 
 - Authentication: API key in `X-API-Key` header (configure the generic provider's API-key header accordingly).
@@ -80,9 +86,9 @@ The adapter should use read-only Node access, request only the required metadata
 8. Deploy behind HTTPS without redirects (only when an authorized free environment is available).
 9. Configure Topograph's generic HTTP provider using release-specific documentation.
 10. Run a discovery and verify Topograph ingests the expected instances and paths.
-11. Replace the fixture adapter with an authorized, observed Mokka inventory source.
+11. Replace the fixture provider with an authorized, observed Mokka inventory source.
 12. Add and test Kubernetes identity/labels against a sanitized sample.
 
 ## Evidence boundary
 
-Local unit tests validate this HTTP service only. They do not prove live Mokka telemetry, Kubernetes mapping, HTTPS deployment, or successful ingestion by NVIDIA Topograph. Report the fixture as **simulated** until an observed source is connected and independently validated.
+Local unit tests validate this HTTP service and its fixture provider only. They do not prove live Mokka telemetry, Kubernetes mapping, HTTPS deployment, or successful ingestion by NVIDIA Topograph. Report the fixture as **simulated** until an observed source is connected and independently validated.
