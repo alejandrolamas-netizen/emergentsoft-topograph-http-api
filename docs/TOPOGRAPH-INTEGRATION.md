@@ -32,6 +32,7 @@ Each item has a stable, non-empty `instance_id`. At least one of `network_path` 
 - Query parameter `limit`: integer from 1 to 500; defaults to 100.
 - Query parameter `cursor`: opaque HMAC-signed cursor returned by the previous page.
 - `next_cursor: null` indicates the inventory is exhausted.
+- Cursors are bound to a SHA-256 fingerprint of the exact ordered inventory. If the inventory changes between requests, the API returns HTTP 400 and the client must restart from the first page.
 - Set independent high-entropy values for `TOPOLOGY_API_TOKEN` and `TOPOLOGY_CURSOR_SECRET`.
 
 ## Run locally
@@ -69,12 +70,13 @@ This service does not query Kubernetes. A production adapter must define and tes
 2. Start the API with non-default secrets.
 3. Verify missing and invalid API keys are rejected.
 4. Fetch every page and verify no missing or duplicate instance IDs.
-5. Verify switch path ordering (leaf → spine → core).
-6. Deploy behind HTTPS without redirects.
-7. Configure Topograph's generic HTTP provider using release-specific documentation.
-8. Run a discovery and verify Topograph ingests the expected instances and paths.
-9. Replace the fixture adapter with an authorized, observed Mokka inventory source.
-10. Add and test Kubernetes identity/labels.
+5. Change the inventory between pages and verify the old cursor is rejected.
+6. Verify switch path ordering (leaf → spine → core).
+7. Deploy behind HTTPS without redirects.
+8. Configure Topograph's generic HTTP provider using release-specific documentation.
+9. Run a discovery and verify Topograph ingests the expected instances and paths.
+10. Replace the fixture adapter with an authorized, observed Mokka inventory source.
+11. Add and test Kubernetes identity/labels.
 
 ## Evidence boundary
 

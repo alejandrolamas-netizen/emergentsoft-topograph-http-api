@@ -1,6 +1,6 @@
 # EmergentSoft Topograph HTTP API
 
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Status:** Server-side demonstration implementation; live NVIDIA Topograph ingestion has not yet been verified.
 
 A read-only FastAPI service implementing the response shape for Topograph's generic HTTP topology provider. The Mokka-oriented fixture is synthetic and repeatable; it is not live infrastructure telemetry.
@@ -10,7 +10,8 @@ A read-only FastAPI service implementing the response shape for Topograph's gene
 - `GET /v1/topology/instances` with `items` and `next_cursor`
 - Topograph topology fields: `instance_id`, `region`, `network_path`, `accelerator_domain`
 - Validation of non-empty IDs, unique inventory IDs, non-empty switch IDs, and topology signal presence
-- HMAC-authenticated opaque cursor pagination
+- HMAC-authenticated opaque cursor pagination bound to an ordered inventory snapshot
+- Explicit rejection when the inventory changes between pagination requests
 - API-key authentication via configurable `X-API-Key` header
 - Fixture-driven Mokka simulation
 - OpenAPI 3.1 at `/openapi.json`
@@ -42,6 +43,8 @@ For pagination, request a smaller page and pass the returned cursor:
 curl -sS -H "X-API-Key: $TOPOLOGY_API_TOKEN" \
   "http://127.0.0.1:8000/v1/topology/instances?limit=1"
 ```
+
+A cursor is valid only for the exact ordered inventory snapshot from which it was issued. If inventory changes before the next page is requested, the API returns HTTP 400 and instructs the caller to restart pagination. This prevents silent omissions or duplicates caused by offset pagination over a moving inventory.
 
 ## Response shape
 
@@ -78,6 +81,7 @@ See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integ
 
 - No built-in default API credentials: both `TOPOLOGY_API_TOKEN` and `TOPOLOGY_CURSOR_SECRET` must be configured.
 - Cursor signatures provide integrity, not encryption.
+- Cursor snapshots are digests, not retained server-side snapshots; a changed inventory requires pagination to restart.
 - Keep credentials outside source control.
 - Deploy behind TLS with a trusted certificate, access controls, rate limiting, and observability before shared use.
 
