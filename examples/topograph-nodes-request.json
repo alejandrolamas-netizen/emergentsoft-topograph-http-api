@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {
+      "region": "mokka-simulated-lab",
+      "instances": {
+        "mokka-gpu-001": "worker-001",
+        "mokka-gpu-002": "worker-002",
+        "mokka-gpu-003": "worker-003"
+      }
+    }
+  ]
+}
