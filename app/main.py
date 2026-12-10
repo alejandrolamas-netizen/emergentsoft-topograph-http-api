@@ -4,8 +4,9 @@ import os
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.security import APIKeyHeader
 
+from app.inventory import InventoryProvider
+from app.mokka import MokkaFixtureInventoryProvider
 from app.models import TopologyItem, TopologyPage
-from app.mokka import load_mokka_inventory
 from app.pagination import (
     InvalidCursor,
     decode_cursor,
@@ -25,6 +26,10 @@ app = FastAPI(
         "Compatibility with a live Topograph release must be verified separately."
     ),
 )
+
+# Replace this provider only after an authorized source and its identity semantics
+# have been documented and tested. The current provider reads a synthetic fixture.
+inventory_provider: InventoryProvider = MokkaFixtureInventoryProvider()
 
 
 def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
@@ -46,8 +51,8 @@ def authenticate(api_key: str | None = Depends(api_key_header)) -> None:
 
 
 def get_inventory() -> list[TopologyItem]:
-    """Dependency seam for replacing simulated inventory with a live adapter."""
-    return load_mokka_inventory()
+    """Dependency seam for swapping inventory providers without changing the API."""
+    return inventory_provider.list_instances()
 
 
 @app.get(
