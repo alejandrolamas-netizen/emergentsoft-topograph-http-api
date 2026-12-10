@@ -62,7 +62,11 @@ Use the exact property names and authentication configuration documented for the
 
 ## Kubernetes mapping
 
-This service does not query Kubernetes. A production adapter must define and test how `instance_id` maps to Kubernetes Node names/UIDs and which labels or annotations the target Topograph release consumes. Follow the provider documentation for Node Data Broker settings.
+This service does not query Kubernetes. A Kubernetes Node is a host identity and is not automatically equivalent to one GPU/accelerator instance. Before implementing an adapter, confirm whether the intended inventory unit is a Node, physical GPU, MIG device, or another accelerator instance.
+
+For a one-Node/one-instance environment, an operator-approved Node name may be used as `instance_id`. For multiple devices per Node, obtain stable per-device identity from an authoritative inventory source; do not duplicate the Node name or generate IDs from discovery order. Configure exact label/annotation keys explicitly rather than assuming a universal convention.
+
+The adapter should use read-only Node access, request only the required metadata, and never read Kubernetes Secrets. See [KUBERNETES-MAPPING.md](KUBERNETES-MAPPING.md) for the proposed mapping contract and validation gates.
 
 ## Validation plan
 
@@ -72,11 +76,12 @@ This service does not query Kubernetes. A production adapter must define and tes
 4. Fetch every page and verify no missing or duplicate instance IDs.
 5. Change the inventory between pages and verify the old cursor is rejected.
 6. Verify switch path ordering (leaf → spine → core).
-7. Deploy behind HTTPS without redirects.
-8. Configure Topograph's generic HTTP provider using release-specific documentation.
-9. Run a discovery and verify Topograph ingests the expected instances and paths.
-10. Replace the fixture adapter with an authorized, observed Mokka inventory source.
-11. Add and test Kubernetes identity/labels.
+7. Confirm the intended Kubernetes inventory unit and authoritative identity source.
+8. Deploy behind HTTPS without redirects (only when an authorized free environment is available).
+9. Configure Topograph's generic HTTP provider using release-specific documentation.
+10. Run a discovery and verify Topograph ingests the expected instances and paths.
+11. Replace the fixture adapter with an authorized, observed Mokka inventory source.
+12. Add and test Kubernetes identity/labels against a sanitized sample.
 
 ## Evidence boundary
 

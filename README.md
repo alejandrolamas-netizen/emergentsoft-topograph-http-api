@@ -75,7 +75,7 @@ Configure the generic HTTP provider to call the deployed HTTPS endpoint, with AP
 
 The fixture is **simulated**. A live Mokka adapter, trusted HTTPS deployment, Kubernetes Node identity mapping, and successful end-to-end Topograph discovery remain separate validation milestones. This repository does not claim NVIDIA certification or production integration.
 
-See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration and validation plan.
+See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration plan and [docs/KUBERNETES-MAPPING.md](docs/KUBERNETES-MAPPING.md) for the proposed Node/device identity contract.
 
 ## Security
 
