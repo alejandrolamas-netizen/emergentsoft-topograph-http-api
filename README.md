@@ -13,7 +13,8 @@ A read-only FastAPI service implementing the response shape for Topograph's gene
 - HMAC-authenticated opaque cursor pagination bound to an ordered inventory snapshot
 - Explicit rejection when the inventory changes between pagination requests
 - API-key authentication via configurable `X-API-Key` header
-- Fixture-driven Mokka simulation
+- A provider interface separating inventory acquisition from the HTTP API
+- Fixture-driven Mokka simulation (synthetic JSON only)
 - OpenAPI 3.1 at `/openapi.json`
 - Dockerfile and GitHub Actions test workflow
 
@@ -73,9 +74,9 @@ python -m compileall app tests
 
 Configure the generic HTTP provider to call the deployed HTTPS endpoint, with API-key authentication mapped to the `X-API-Key` header. The exact provider configuration keys must match the Topograph release being tested.
 
-The fixture is **simulated**. A live Mokka adapter, trusted HTTPS deployment, Kubernetes Node identity mapping, and successful end-to-end Topograph discovery remain separate validation milestones. This repository does not claim NVIDIA certification or production integration.
+The fixture is **simulated**. The new provider interface separates inventory acquisition from the HTTP route, but a live Mokka source, trusted HTTPS deployment, Kubernetes identity mapping, and successful end-to-end Topograph discovery remain separate validation milestones. This repository does not claim NVIDIA certification or production integration.
 
-See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration plan and [docs/KUBERNETES-MAPPING.md](docs/KUBERNETES-MAPPING.md) for the proposed Node/device identity contract.
+See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md), [docs/KUBERNETES-MAPPING.md](docs/KUBERNETES-MAPPING.md), and [docs/MOKKA-ADAPTER-CONTRACT.md](docs/MOKKA-ADAPTER-CONTRACT.md).
 
 ## Security
 
