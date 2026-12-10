@@ -24,3 +24,142 @@ jobs:
           TOPOLOGY_API_TOKEN: ci-test-api-token
           TOPOLOGY_CURSOR_SECRET: ci-test-cursor-secret
         run: python -m pytest -q
+
+  topograph-http-provider:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TOPOLOGY_API_TOKEN: emergentsoft-ci-api-token
+      TOPOLOGY_CURSOR_SECRET: emergentsoft-ci-cursor-secret
+      NO_PROXY: localhost,127.0.0.1
+      no_proxy: localhost,127.0.0.1
+
+    steps:
+      - name: Check out EmergentSoft API
+        uses: actions/checkout@v4
+
+      - name: Check out Topograph at the tested upstream revision
+        uses: actions/checkout@v4
+        with:
+          repository: dsx-ai-factory/topograph
+          ref: 8dea48d75af254586ba8ecc6b2c34283b730b85c
+          path: topograph
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: topograph/go.mod
+          cache-dependency-path: topograph/go.sum
+
+      - name: Install API dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create an ephemeral TLS certificate trusted by the test client
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout tls.key -out tls.crt \
+            -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+
+      - name: Start the simulated topology API over HTTPS
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 \
+            --ssl-keyfile tls.key --ssl-certfile tls.crt \
+            > /tmp/emergentsoft-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --insecure --fail --silent https://localhost:8000/healthz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/emergentsoft-api.log
+          exit 1
+
+      - name: Build the upstream Topograph server
+        run: |
+          cd topograph
+          go build -o "$GITHUB_WORKSPACE/topograph-bin" ./cmd/topograph
+
+      - name: Configure Topograph HTTP provider
+        run: |
+          printf 'apiKey: %s\n' "$TOPOLOGY_API_TOKEN" > "$GITHUB_WORKSPACE/credentials.yaml"
+          cat > "$GITHUB_WORKSPACE/topograph-ci.yaml" <<EOF
+          http:
+            port: 49021
+            ssl: false
+          requestAggregationDelay: 1s
+          pageSize: 2
+          provider:
+            name: http
+            params:
+              request:
+                url: https://localhost:8000/v1/topology/instances
+              auth:
+                type: apiKey
+                headerName: X-API-Key
+              pagination:
+                mode: cursor
+                sizeParam: limit
+                cursorParam: cursor
+          engine:
+            name: graph
+            params: {}
+          credentialsPath: $GITHUB_WORKSPACE/credentials.yaml
+          EOF
+
+      - name: Start Topograph with the HTTP provider
+        run: |
+          SSL_CERT_FILE="$GITHUB_WORKSPACE/tls.crt" \
+            "$GITHUB_WORKSPACE/topograph-bin" \
+            -c "$GITHUB_WORKSPACE/topograph-ci.yaml" -v=4 \
+            > /tmp/topograph.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:49021/healthz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/topograph.log
+          exit 1
+
+      - name: Run a real Topograph discovery against the EmergentSoft API
+        run: |
+          uid=$(curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            --data @examples/topograph-nodes-request.json \
+            http://127.0.0.1:49021/v1/generate)
+          test -n "$uid"
+
+          status=202
+          for attempt in $(seq 1 60); do
+            status=$(curl --silent --show-error \
+              -o /tmp/topology.json -w "%{http_code}" \
+              "http://127.0.0.1:49021/v1/topology?uid=$uid")
+            if [ "$status" = "200" ]; then
+              break
+            fi
+            if [ "$status" != "202" ]; then
+              cat /tmp/topology.json
+              cat /tmp/topograph.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          test "$status" = "200"
+          jq -e '.instances | length == 3' /tmp/topology.json
+          jq -e '.instances[] | select(.id == "mokka-gpu-001") | .network_layers == ["mokka-leaf-01", "mokka-spine-01", "mokka-core-01"]' /tmp/topology.json
+          jq -e '.instances[] | select(.id == "mokka-gpu-001") | .labels["accelerator.topograph.run/domain"] == "mokka-nvlink-domain-a"' /tmp/topology.json
+
+          # pageSize=2 against a three-record fixture must exercise two cursor pages.
+          grep -F "http provider: page 0 returned 2 items" /tmp/topograph.log
+          grep -F "http provider: page 1 returned 1 items" /tmp/topograph.log
+
+          cat /tmp/topology.json
