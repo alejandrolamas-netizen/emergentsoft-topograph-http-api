@@ -15,6 +15,7 @@ A read-only FastAPI service implementing the response shape for Topograph's gene
 - Fixture-driven Mokka simulation
 - OpenAPI 3.1 at `/openapi.json`
 - Dockerfile and GitHub Actions test workflow
+- Separate NetQ credential preflight Helm chart under `deploy/netq-preflight`
 
 ## Quick start
 
@@ -64,7 +65,12 @@ curl -sS -H "X-API-Key: $TOPOLOGY_API_TOKEN" \
 ```bash
 python -m pytest -q
 python -m compileall app tests
+helm lint deploy/netq-preflight --set-string provider.params.apiUrl=https://netq.example.invalid
+helm template netq-preflight deploy/netq-preflight --namespace topograph \
+  --set-string provider.params.apiUrl=https://netq.example.invalid
 ```
+
+GitHub Actions runs the Python test suite and Helm lint/render checks.
 
 ## Topograph integration boundary
 
@@ -72,7 +78,7 @@ Configure the generic HTTP provider to call the deployed HTTPS endpoint, with AP
 
 The fixture is **simulated**. A live Mokka adapter, trusted HTTPS deployment, Kubernetes Node identity mapping, and successful end-to-end Topograph discovery remain separate validation milestones. This repository does not claim NVIDIA certification or production integration.
 
-See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration and validation plan.
+See [docs/TOPOGRAPH-INTEGRATION.md](docs/TOPOGRAPH-INTEGRATION.md) for the integration notes and [docs/TAS-LAB-VALIDATION.md](docs/TAS-LAB-VALIDATION.md) for the version-pinned interoperability test plan.
 
 ## Security
 
