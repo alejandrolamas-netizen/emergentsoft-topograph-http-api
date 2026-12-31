@@ -24,3 +24,16 @@ jobs:
           TOPOLOGY_API_TOKEN: ci-test-api-token
           TOPOLOGY_CURSOR_SECRET: ci-test-cursor-secret
         run: python -m pytest -q
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+      - name: Lint and render NetQ preflight chart
+        run: |
+          helm lint deploy/netq-preflight \
+            --set-string provider.params.apiUrl=https://netq.example.invalid
+          helm template netq-preflight deploy/netq-preflight \
+            --namespace topograph \
+            --set-string provider.params.apiUrl=https://netq.example.invalid \
+            > /tmp/netq-preflight-rendered.yaml
+          grep -F 'name: netq-preflight-validator' /tmp/netq-preflight-rendered.yaml
+          grep -F '"helm.sh/hook-weight": "-10"' /tmp/netq-preflight-rendered.yaml
+          grep -F '"helm.sh/hook-weight": "-5"' /tmp/netq-preflight-rendered.yaml
