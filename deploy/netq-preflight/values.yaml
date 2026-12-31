@@ -1,0 +1,15 @@
+provider:
+  params:
+    apiUrl: "https://netq.example.com"
+    loginPath: "/api/netq/auth/v1/login"
+    # Optional path to a mounted CA bundle inside the validator container.
+    caCertPath: ""
+
+config:
+  credentialsSecret: netq-creds
+  credentialsKey: credentials.yaml
+
+validation:
+  image: python:3.12-alpine
+  backoffLimit: 1
+  activeDeadlineSeconds: 60
